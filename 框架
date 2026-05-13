@@ -1,0 +1,56 @@
+import operator
+from typing import Annotated, List, TypedDict
+from langchain_openai import ChatOpenAI
+
+# 1. 定义系统状态（各个Agent共享的上下文）
+class AgentState(TypedDict):
+    task: str
+    data: dict
+    analysis_report: str
+    plan: str
+    messages: Annotated[List[str], operator.add]
+
+# 2. 定义各个 Agent 的节点函数
+def monitor_agent(state: AgentState):
+    """负责监控数据波动"""
+    print("--- MONITOR: 正在扫描业务指标 ---")
+    # 模拟发现异常
+    return {"data": {"status": "alert", "metric": "ROI", "value": 0.8}, 
+            "messages": ["发现ROI降至0.8，低于阈值1.2"]}
+
+def analyst_agent(state: AgentState):
+    """负责长链推理，分析原因"""
+    print("--- ANALYST: 进行多步推理分析 ---")
+    # 模拟长链推理逻辑
+    reasoning = "1. 检查点击率 -> 正常; 2. 检查转化率 -> 下降; 3. 检查评论区 -> 发现3个关于物流慢的差评"
+    return {"analysis_report": reasoning, 
+            "messages": ["分析结果：转化率下降系由近期物流延迟导致的负面评价引起"]}
+
+def executor_agent(state: AgentState):
+    """负责生成并执行自动化操作"""
+    print("--- EXECUTOR: 生成自动化应对方案 ---")
+    plan = "自动发放5元物流补偿券，并向受影响用户发送致歉邮件"
+    return {"plan": plan, "messages": ["已生成补偿方案，等待最终审核"]}
+
+# 3. 构建协作工作流 (Workflow)
+from langgraph.graph import StateGraph, END
+
+workflow = StateGraph(AgentState)
+
+# 添加节点
+workflow.add_node("monitor", monitor_agent)
+workflow.add_node("analyst", analyst_agent)
+workflow.add_node("executor", executor_agent)
+
+# 构建逻辑流转：监控 -> 分析 -> 执行
+workflow.set_entry_point("monitor")
+workflow.add_edge("monitor", "analyst")
+workflow.add_edge("analyst", "executor")
+workflow.add_edge("executor", END)
+
+# 编译运行
+app = workflow.compile()
+
+# 执行示例
+for output in app.stream({"task": "检查本周运营状态"}):
+    print(output)
